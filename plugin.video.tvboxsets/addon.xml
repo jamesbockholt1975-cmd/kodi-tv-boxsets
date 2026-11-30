@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="plugin.video.tvboxsets" name="TV Boxsets" version="0.25.2" provider-name="Frecklesnoot">
+<addon id="plugin.video.tvboxsets" name="TV Boxsets" version="0.25.3" provider-name="Frecklesnoot">
   <requires>
     <import addon="xbmc.python" version="3.0.0"/>
     <import addon="script.module.pil" optional="true"/>
@@ -87,7 +87,12 @@
       <icon>icon.png</icon>
       <fanart>fanart.jpg</fanart>
     </assets>
-    <news>v0.25.2 (alpha)
+    <news>v0.25.3 (alpha)
+- Fixed: renaming a show or movie in Kodi's library no longer breaks its boxset entry. The add-on follows the rename (items, manual order, watch order)
+- Fixed: in a boxset you arranged by hand, newly added items (movies and shows alike) now go to the bottom
+- Fixed: items removed from a boxset are also removed from its manual order. Check my boxsets finds and cleans leftovers from earlier versions
+
+v0.25.2 (alpha)
 - Fixed: a boxset from a Kodi smart playlist didn't always follow the playlist's order. The add-on now reads the playlist's order and asks Kodi to sort by it
 - New: Change show order > "Sort by file name". Follows numbered file names (for example "MCU011-", "MCU150-"), whatever folders the files are in
 

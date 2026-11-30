@@ -81,6 +81,7 @@ plugin.video.tvboxsets/   the add-on
   libnodes.py             writes/removes the "TV Boxsets" Kodi library nodes (other skins)
   collage.py              builds a poster collage from the items' posters (Pillow)
   skinupdate.py           patches an existing skin copy automatically when an add-on update needs it
+  heal.py                 follows renames in Kodi's library (remembers each item's ids)
   healthcheck.py          the "Check my boxsets" scan and fixes
   tagsync.py              writes/removes the prefixed boxset tags in the Kodi library
   ctxutil.py, ctx_*.py    small right-click scripts used while browsing inside a boxset

@@ -1191,6 +1191,70 @@ ok([t[1] for t in ws] == [skinpatch.WIDGET_PATH, skinpatch.WIDGET_CONTINUE_PATH,
 ok(all("$INFO[Window(Home).Property(" in t[1] for t in ws), "...so they refresh when you watch something, like the Boxsets skin's rows")
 ok(run("action=widget&filter=in_progress&reload=$INFO[Window(Home).Property(x)]") is not None, "the reload part is ignored when a row is opened")
 
+print("== new items go to the bottom of a manual order; removed items leave it")
+import heal, healthcheck as _hc2  # noqa: E402
+saved_lib_h = [dict(s) for s in xbmc.LIB]; saved_mov_h = [dict(m) for m in xbmc.MOVIES]
+xbmc.LIB[:] = [{"tvshowid": 1, "title": "Alpha", "year": 2010, "art": {}, "episode": 10, "watchedepisodes": 4, "uniqueid": {"tvdb": "111"}},
+               {"tvshowid": 2, "title": "Beta", "year": 2015, "art": {}, "episode": 8, "watchedepisodes": 8, "uniqueid": {"tvdb": "222"}},
+               {"tvshowid": 3, "title": "Zeta", "year": 2020, "art": {}, "episode": 5, "watchedepisodes": 0, "uniqueid": {"tvdb": "333"}}]
+xbmc.MOVIES[:] = [{"movieid": 7, "title": "Aardvark Film", "year": 2007, "art": {}, "playcount": 0, "uniqueid": {"imdb": "tt7"}},
+                  {"movieid": 8, "title": "Middle Film", "year": 2008, "art": {}, "playcount": 0, "uniqueid": {"imdb": "tt8"}}]
+mo = box("Manual", [{"title": "Beta", "year": 2015}, {"title": "Alpha", "year": 2010}])
+mo["manual_order"] = True; mo["order"] = [{"title": "Beta", "year": 2015}, {"title": "Alpha", "year": 2010}]
+store.save({"mo": mo})
+d = store.load()
+library.set_member(d["mo"], {"title": "Aardvark Film", "year": 2007, "type": "movie"}, xbmc.MOVIES[0], True)
+library.set_member(d["mo"], {"title": "Zeta", "year": 2020}, xbmc.LIB[2], True)
+library.set_member(d["mo"], {"title": "Middle Film", "year": 2008, "type": "movie"}, xbmc.MOVIES[1], True)
+store.save(d)
+ok([i["title"] for _, i in library.ordered_entries(store.load()["mo"], library.Library())] == ["Beta", "Alpha", "Aardvark Film", "Zeta", "Middle Film"],
+   "items added to a hand-arranged boxset go to the bottom, in the order added (movies and shows alike)")
+d = store.load(); library.set_member(d["mo"], {"title": "Zeta", "year": 2020}, xbmc.LIB[2], False); store.save(d)
+ok(all(r["title"] != "Zeta" for r in store.load()["mo"]["order"]), "removing an item takes it out of the manual order too")
+
+print("== Check my boxsets: leftovers in a manual order")
+d = store.load(); d["mo"]["order"].insert(1, {"title": "Old Name", "year": 2021}); store.save(d)
+rep_h = _hc2.scan(store.load(), library.Library())
+ok(rep_h["order_stale"] == [("Manual", "Old Name (2021)")] and "Leftovers in a manual order" in _hc2.text(rep_h), "a leftover order entry is reported")
+d = store.load(); n_ = _hc2.clean_order(d, library.Library())
+ok(n_ == 1 and [r["title"] for r in d["mo"]["order"]] == ["Beta", "Alpha", "Aardvark Film", "Middle Film"], "...and cleaned, keeping the rest of the order")
+store.save(d)
+
+print("== follow renames in Kodi's library")
+wo = box("Watch", [{"title": "Alpha", "year": 2010}, {"title": "Beta", "year": 2015}, {"title": "Middle Film", "year": 2008, "type": "movie"}])
+wo["manual_order"] = True; wo["order"] = [{"title": "Middle Film", "year": 2008, "type": "movie"}, {"title": "Alpha", "year": 2010}, {"title": "Beta", "year": 2015}]
+wo["watch"] = [{"title": "Alpha", "year": 2010, "season": 1}, {"title": "Middle Film", "year": 2008, "type": "movie"}, {"title": "Alpha", "year": 2010, "season": 2, "first": 3}]
+d = store.load(); d["wo"] = wo; store.save(d)
+if os.path.exists(heal.KNOWN_FILE):
+    os.remove(heal.KNOWN_FILE)
+ok(heal.run() == [] and os.path.exists(heal.KNOWN_FILE), "the service learns which library items the boxsets hold")
+before = open(store.DATA_FILE).read()
+xbmc.LIB[0]["title"] = "Alpha: Reborn"          # renamed in Kodi (same library item, same TVDb id)
+xbmc.MOVIES[1].update({"title": "Middle Film: Director's Cut", "year": 2009})
+done = heal.run()
+d = store.load()
+ok(sorted(done) == sorted([("Manual", "Alpha", "Alpha: Reborn"), ("Watch", "Alpha", "Alpha: Reborn"),
+                           ("Manual", "Middle Film", "Middle Film: Director's Cut"), ("Watch", "Middle Film", "Middle Film: Director's Cut")]),
+   "a renamed show and movie are followed in every boxset that holds them")
+ok([r["title"] for r in d["wo"]["shows"]] == ["Alpha: Reborn", "Beta", "Middle Film: Director's Cut"] and d["wo"]["shows"][2]["year"] == 2009,
+   "...the boxset's items get the new title (and year)")
+ok([r["title"] for r in d["wo"]["order"]] == ["Middle Film: Director's Cut", "Alpha: Reborn", "Beta"], "...and the manual order keeps its place")
+ok(d["wo"]["watch"] == [{"title": "Alpha: Reborn", "year": 2010, "season": 1}, {"title": "Middle Film: Director's Cut", "year": 2009, "type": "movie"},
+                        {"title": "Alpha: Reborn", "year": 2010, "season": 2, "first": 3}], "...and the watch order keeps its seasons and ranges")
+ok([i["title"] for _, i in library.ordered_entries(d["wo"], library.Library())] == ["Middle Film: Director's Cut", "Alpha: Reborn", "Beta"],
+   "nothing goes missing from the boxset")
+ok(heal.run() == [], "running again changes nothing")
+xbmc.LIB[1].update({"title": "Not Beta At All", "uniqueid": {"tvdb": "999"}})  # the library row now holds a different show
+ok(heal.run() == [] and any(r["title"] == "Beta" for r in store.load()["wo"]["shows"]), "a different show under the same library id is not mistaken for a rename")
+xbmc.LIB[1].update({"title": "Beta", "uniqueid": {"tvdb": "222"}})
+heal.run()
+xbmc.LIB[1].update({"tvshowid": 42, "title": "Beta (US)"})  # removed and scanned again: new library id, same TVDb id
+ok(("Watch", "Beta", "Beta (US)") in heal.run(), "a show scanned in again under a new name is found by its TVDb id")
+xbmc.LIB[:] = []; xbmc.MOVIES[:] = []
+ok(heal.run() == [] and any(r["title"] == "Beta (US)" for r in store.load()["wo"]["shows"]), "with the library empty (drive offline) nothing is touched")
+xbmc.LIB[:] = saved_lib_h; xbmc.MOVIES[:] = saved_mov_h
+ok(hasattr(service, "follow_renames") and "heal_debounce" in open(service.__file__).read(), "the service follows renames at start and after library changes")
+
 print("== Kodi smart playlists as boxsets")
 import playlists, xbmcvfs, healthcheck as _hc, libnodes as _ln  # noqa: E402
 saved_lib_pl = [dict(s) for s in xbmc.LIB]; saved_movies_pl = [dict(m) for m in xbmc.MOVIES]

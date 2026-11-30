@@ -270,6 +270,9 @@ def add_refs(bs, refs, media="tvshow"):
         if show_key(ref) not in have:
             bs["shows"].append(ref)
             have.add(show_key(ref))
+            if bs.get("manual_order") and bs.get("order") is not None and \
+                    show_key(ref) not in {show_key(o) for o in bs["order"]}:
+                bs["order"].append(dict(ref))  # arranged by hand: a new item goes at the bottom
             added += 1
     return added
 

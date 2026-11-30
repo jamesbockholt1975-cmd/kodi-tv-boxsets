@@ -26,7 +26,7 @@ MOVIE_DETAIL = ["title", "originaltitle", "sorttitle", "year", "premiered", "plo
                 "userrating", "runtime", "imdbnumber", "uniqueid", "trailer", "set", "playcount", "dateadded",
                 "lastplayed", "tag", "art", "top250", "streamdetails", "resume"]
 # Enough to match titles and evaluate smart rules, without artwork and plots (used for badges).
-LIGHT_PROPS = ["title", "year", "genre", "studio", "tag", "rating", "dateadded", "file"]
+LIGHT_PROPS = ["title", "year", "genre", "studio", "tag", "rating", "dateadded", "file", "uniqueid"]
 LIGHT_TV = LIGHT_PROPS + ["episode", "watchedepisodes"]  # what smart rules (unwatched) need
 LIGHT_MOVIE = LIGHT_PROPS + ["playcount"]
 
@@ -282,6 +282,8 @@ def set_member(bs, ref, item, want):
         bs["shows"] = [r for r in bs["shows"] if show_key(r) != key]
         if is_member(bs, ref, item):  # still a smart match: keep it out explicitly
             bs.setdefault("excluded", []).append(dict(ref))
+        if bs.get("order"):  # and out of the manual order, so nothing is left behind
+            bs["order"] = [r for r in bs["order"] if show_key(r) != key]
 
 
 def boxset_names(data, lib):

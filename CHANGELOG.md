@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.25.3 (alpha)
+- **Fixed: renaming in Kodi's library broke the boxset entry** (forum report, as are the two below). Boxsets store items by title and year, so a show or
+  movie renamed in Kodi (for example in its information dialog) dropped out of its boxsets. The service now
+  remembers each boxset item's library id and unique ids (IMDb, TMDb, TVDb) in `known-items.json`, and when a
+  title stops matching but the same item is still in the library under a new name, it renames the entry
+  everywhere: the boxset's items, its manual order, its left-out list and its watch order (seasons and ranges are
+  kept). This runs when Kodi starts and a few seconds after library changes. Unique ids decide when both sides have
+  them, so a different item that reuses a library id is never mistaken for a rename; an item scanned in again
+  under a new id is still found by its unique id. Nothing is changed while the library looks empty. Renames
+  made before this version can't be followed (the add-on didn't know the ids yet).
+- **Fixed: where new items land in a hand-arranged boxset.** New items had no place in the manual order, so they
+  were sorted A to Z below it: a movie could land above the last entry and a show below it. Items added to a
+  boxset with a manual order now always go to the bottom, in the order they were added.
+- **Fixed: leftovers in the manual order.** Removing an item didn't take it out of the boxset's manual order. Not
+  visible, but it piled up (for example the old name of a renamed show). Removing now cleans the order too, and
+  **Check my boxsets** reports leftovers from earlier versions and offers "Clean the show orders".
+- Tests: 684 checks.
+
 ## 0.25.2 (alpha)
 - **Fixed: smart playlist boxsets didn't always follow the playlist's order** (forum report). The add-on took the
   items in the order Kodi listed them, but that isn't always the playlist's order. It now reads the playlist's

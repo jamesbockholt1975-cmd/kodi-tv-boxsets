@@ -481,6 +481,9 @@ def check_boxsets():
             if report["duplicates"]:
                 fixes.append(("Remove {} duplicate entr{}".format(
                     len(report["duplicates"]), "y" if len(report["duplicates"]) == 1 else "ies"), healthcheck.remove_duplicates))
+            if report["order_stale"] and not healthcheck.mostly_missing(report, data):
+                fixes.append(("Clean the show orders (drop {} leftover entr{})".format(
+                    len(report["order_stale"]), "y" if len(report["order_stale"]) == 1 else "ies"), healthcheck.clean_order))
             if report["watch_hidden"] or report["missing"]:
                 fixes.append(("Clean the watch orders (drop entries for items no longer in the boxset)", healthcheck.clean_watch))
         body = healthcheck.text(report)

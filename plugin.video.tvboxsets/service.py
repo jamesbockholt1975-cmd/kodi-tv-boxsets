@@ -14,6 +14,7 @@ import time
 import xbmc
 
 import badges
+import heal
 import store
 import tagsync
 import libnodes
@@ -49,6 +50,7 @@ class Watcher(xbmc.Monitor):
         self.debounce = Debouncer()          # home rows
         self.badge_debounce = Debouncer()    # badge files
         self.tag_debounce = Debouncer(quiet=2.5)  # Kodi tags: soon after a change, but batch quick edits
+        self.heal_debounce = Debouncer(quiet=3.0)  # follow renames after library edits
 
     def onNotification(self, sender, method, data):
         if method in EVENTS:
@@ -56,6 +58,8 @@ class Watcher(xbmc.Monitor):
         if method in LIBRARY_EVENTS:
             self.badge_debounce.event()
             self.tag_debounce.event()
+        if method in LIBRARY_EVENTS or method == "VideoLibrary.OnUpdate":
+            self.heal_debounce.event()
 
     def onSettingsChanged(self):
         store.publish_flags()
@@ -71,6 +75,13 @@ def _mtime():
         return 0
 
 
+def follow_renames():
+    try:
+        heal.run()
+    except Exception as exc:  # noqa: BLE001 - never stop the service over this
+        xbmc.log("[TV Boxsets] following library renames failed: {!r}".format(exc), xbmc.LOGERROR)
+
+
 def run():
     monitor = Watcher()
     store.bump_reload()  # rows start fresh after Kodi starts
@@ -78,6 +89,7 @@ def run():
     if skinupdate.run():  # an add-on update changed what the skin copy needs: patch it once, automatically
         store.bump_reload()
     skinupdate.notify_rebuild()  # Kodi itself changed Estuary: say so once (the Boxsets menu offers the rebuild)
+    follow_renames()
     badges.sync_badges()
     if store.setting_bool("auto_tags", True):
         tagsync.sync(quiet=True)
@@ -95,6 +107,9 @@ def run():
             last_mtime = now
             monitor.badge_debounce.event()
             monitor.tag_debounce.event()
+        if monitor.heal_debounce.due():
+            monitor.heal_debounce.fired()
+            follow_renames()  # saves the boxsets if it renamed anything; the mtime check below then syncs
         if monitor.badge_debounce.due():
             monitor.badge_debounce.fired()
             badges.sync_badges()

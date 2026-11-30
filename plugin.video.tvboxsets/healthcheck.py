@@ -34,7 +34,8 @@ def mostly_missing(report, data):
 def scan(data, lib):
     """A report dict describing what is wrong (or notable) in the boxsets."""
     report = {"boxsets": len(data), "items": 0, "missing": [], "duplicates": [], "empty": [],
-              "smart_empty": [], "playlist_missing": [], "watch_hidden": [], "watch_no_season": [], "shared": []}
+              "smart_empty": [], "playlist_missing": [], "order_stale": [], "watch_hidden": [], "watch_no_season": [],
+              "shared": []}
     seen = {}
     for bid, bs in data.items():
         entries = ordered_entries(bs, lib)
@@ -43,8 +44,12 @@ def scan(data, lib):
         if not entries:
             (report["smart_empty"] if is_smart(bs) else report["empty"]).append(bs["name"])
         playlist = bs.get("playlist")
-        if playlist and playlist_refs(playlist["path"], getattr(lib, "playlists", None)) is None:
+        unreadable = bool(playlist) and playlist_refs(playlist["path"], getattr(lib, "playlists", None)) is None
+        if unreadable:
             report["playlist_missing"].append((bs["name"], playlist.get("name") or playlist["path"]))
+        if bs.get("order") and not unreadable:
+            listed = {show_key(r) for r, _ in entries}
+            report["order_stale"] += [(bs["name"], _label(r)) for r in bs["order"] if show_key(r) not in listed]
         for ref in bs["shows"]:
             if not lib.find(ref):
                 report["missing"].append((bs["name"], _label(ref)))
@@ -74,8 +79,8 @@ def scan(data, lib):
 
 def problems(report):
     """How many fixable and reportable problems there are (shared items are only information)."""
-    return sum(len(report[k]) for k in ("missing", "duplicates", "empty", "smart_empty", "playlist_missing", "watch_hidden",
-                                         "watch_no_season"))
+    return sum(len(report[k]) for k in ("missing", "duplicates", "empty", "smart_empty", "playlist_missing", "order_stale",
+                                         "watch_hidden", "watch_no_season"))
 
 
 def text(report):
@@ -95,6 +100,7 @@ def text(report):
     section("Smart boxsets that match nothing", report["smart_empty"], lambda r: r)
     section("Kodi smart playlists that can't be read (deleted or renamed?)", report["playlist_missing"],
             lambda r: "{}: {}".format(*r))
+    section("Leftovers in a manual order (renamed or removed items)", report["order_stale"], lambda r: "{}: {}".format(*r))
     section("Watch order entries for items no longer in the boxset", report["watch_hidden"], lambda r: "{}: {}".format(*r))
     section("Watch order seasons your library doesn't have", report["watch_no_season"], lambda r: "{}: {}".format(*r))
     if problems(report) == 0:
@@ -133,6 +139,22 @@ def remove_duplicates(data, lib):
                 seen.add(key)
             keep.append(ref)
         bs["shows"] = keep
+    return removed
+
+
+def clean_order(data, lib):
+    """Drop manual-order entries for items that are no longer in the boxset (they are never shown anyway)."""
+    removed = 0
+    for bs in data.values():
+        if not bs.get("order"):
+            continue
+        playlist = bs.get("playlist")
+        if playlist and playlist_refs(playlist["path"], getattr(lib, "playlists", None)) is None:
+            continue  # its playlist can't be read right now: its items only look gone
+        listed = {show_key(r) for r, _ in ordered_entries(bs, lib)}
+        keep = [r for r in bs["order"] if show_key(r) in listed]
+        removed += len(bs["order"]) - len(keep)
+        bs["order"] = keep
     return removed
 
 
